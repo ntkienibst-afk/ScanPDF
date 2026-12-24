@@ -486,15 +486,23 @@
       </div>
 
       <!-- Camera Controls Bottom -->
-      <div class="bg-black/85 px-5 py-4 pb-6 flex items-center justify-between text-white">
-        <button id="btnCamGallery" type="button" class="flex flex-col items-center gap-1 text-white/80 hover:text-white">
-          <div class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
-            <i data-lucide="image" class="w-5 h-5"></i>
-          </div>
-          <span class="text-[11px]">Thư viện</span>
-        </button>
+      <div class="bg-black/85 px-4 py-4 pb-6 flex items-center justify-between text-white">
+        <div class="flex items-center gap-3">
+          <button id="btnCamGallery" type="button" class="flex flex-col items-center gap-1 text-white/80 hover:text-white">
+            <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
+              <i data-lucide="image" class="w-5 h-5"></i>
+            </div>
+            <span class="text-[10px]">Thư viện</span>
+          </button>
+          <button id="btnCamNativeHD" type="button" class="flex flex-col items-center gap-1 text-amber-300 hover:text-amber-200" title="Chụp bằng camera gốc độ phân giải tối đa cho bản vẽ / chữ nhỏ">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center">
+              <i data-lucide="aperture" class="w-5 h-5"></i>
+            </div>
+            <span class="text-[10px] font-semibold">Nét 12MP</span>
+          </button>
+        </div>
 
-        <button id="btnCamShutter" type="button" class="w-16 h-16 rounded-full border-4 border-white flex items-center justify-center active:scale-90 transition">
+        <button id="btnCamShutter" type="button" class="w-16 h-16 rounded-full border-4 border-white flex items-center justify-center active:scale-90 transition shrink-0">
           <div class="w-12 h-12 rounded-full bg-white"></div>
         </button>
 
@@ -881,7 +889,7 @@
               if (req.result) {
                 state.docs = Array.isArray(req.result.docs) ? req.result.docs : [];
                 state.folders = Array.isArray(req.result.folders) && req.result.folders.length ? req.result.folders : [{ id: 'default', name: 'Tất cả' }];
-                state.prefs = Object.assign({ filter: 'magic', paper: 'a4', quality: '225', autoCrop: true }, req.result.prefs || {});
+                state.prefs = Object.assign({ filter: 'magic', paper: 'a4', quality: '300', autoCrop: true }, req.result.prefs || {});
               }
               resolve();
             };
@@ -899,7 +907,7 @@
         searchQuery: '',
         docs: [],
         folders: [{ id: 'default', name: 'Tất cả' }],
-        prefs: { filter: 'magic', paper: 'a4', quality: '225', autoCrop: true },
+        prefs: { filter: 'magic', paper: 'a4', quality: '300', autoCrop: true },
         selectDocsMode: false,
         selectedDocIds: [],
         // Editor state
@@ -1015,7 +1023,7 @@
       }
 
       // ==================== IMAGE PROCESSING ENGINE ====================
-      async function resizeDataUrl(dataUrl, maxDim = 1600, quality = 0.9) {
+      async function resizeDataUrl(dataUrl, maxDim = 2800, quality = 0.95) {
         const img = await loadImage(dataUrl);
         let w = img.naturalWidth;
         let h = img.naturalHeight;
@@ -1111,7 +1119,7 @@
           }
         }
 
-        const maxSide = 1500;
+        const maxSide = 2800;
         if (outW > maxSide || outH > maxSide) {
           const r = maxSide / Math.max(outW, outH);
           outW = Math.round(outW * r);
@@ -1170,7 +1178,7 @@
           }
         }
         dctx.putImageData(dstImg, 0, 0);
-        return dstCanvas.toDataURL('image/jpeg', 0.92);
+        return dstCanvas.toDataURL('image/jpeg', 0.95);
       }
 
       function orderQuadPoints(pts) {
@@ -1423,6 +1431,25 @@
           return srcUrl;
         }
 
+        // Fast local illumination map for uneven shadow removal (great for A3 drawings & phone photos)
+        let bgData = null;
+        if (filter === 'magic' || filter === 'bw') {
+          const bw = Math.max(24, Math.round(w / 28));
+          const bh = Math.max(24, Math.round(h / 28));
+          const small = document.createElement('canvas');
+          small.width = bw;
+          small.height = bh;
+          const sctx = small.getContext('2d');
+          sctx.drawImage(c, 0, 0, bw, bh);
+          const up = document.createElement('canvas');
+          up.width = w;
+          up.height = h;
+          const uctx = up.getContext('2d');
+          uctx.imageSmoothingEnabled = true;
+          uctx.drawImage(small, 0, 0, w, h);
+          bgData = uctx.getImageData(0, 0, w, h).data;
+        }
+
         const imgData = ctx.getImageData(0, 0, w, h);
         const d = imgData.data;
 
@@ -1433,20 +1460,28 @@
           let r = d[i], g = d[i + 1], b = d[i + 2];
 
           if (filter === 'magic') {
-            // Document enhance: brighten paper, deepen ink, preserve colored stamps
+            // Normalize uneven lighting using local paper background while keeping thin CAD lines & colored stamps crisp
+            if (bgData) {
+              const bgLum = Math.max(110, 0.299 * bgData[i] + 0.587 * bgData[i + 1] + 0.114 * bgData[i + 2]);
+              const norm = Math.min(1.65, 245 / bgLum);
+              r *= norm;
+              g *= norm;
+              b *= norm;
+            }
             const lum = 0.299 * r + 0.587 * g + 0.114 * b;
             const sat = Math.max(r, g, b) - Math.min(r, g, b);
-            const whiteThreshold = 175 - (strength - 1) * 28;
-            if (lum > whiteThreshold && sat < 35) {
-              const boost = Math.min(1, (lum - whiteThreshold) / (255 - whiteThreshold) * 1.25 * strength);
+            const whiteCut = 212 - (strength - 1) * 18;
+            if (lum > whiteCut && sat < 28) {
+              const boost = Math.min(1, ((lum - whiteCut) / (255 - whiteCut)) * 1.15 * strength);
               r = r + (255 - r) * boost;
               g = g + (255 - g) * boost;
               b = b + (255 - b) * boost;
             } else {
-              const k = 1 + 0.35 * strength;
-              r = (r - 128) * k + 128 + 10 * strength;
-              g = (g - 128) * k + 128 + 10 * strength;
-              b = (b - 128) * k + 128 + 10 * strength;
+              // Deepen ink & thin drawing lines without clipping fine details
+              const k = 1 + 0.28 * strength;
+              r = (r - 135) * k + 135 - 6 * strength;
+              g = (g - 135) * k + 135 - 6 * strength;
+              b = (b - 135) * k + 135 - 6 * strength;
             }
           } else if (filter === 'bw') {
             let lum = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -1482,9 +1517,10 @@
           d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
         }
 
-        // Optional simple sharpening pass
-        if (userSharpness > 0) {
-          const amt = (userSharpness / 100) * 0.85;
+        // Crisp unsharp-mask sharpening pass (automatic subtle sharpen on magic/bw for fine text & CAD lines)
+        const effectiveSharpness = userSharpness > 0 ? userSharpness : (filter === 'magic' ? 28 : filter === 'bw' ? 22 : 0);
+        if (effectiveSharpness > 0) {
+          const amt = (effectiveSharpness / 100) * 0.85;
           const copy = new Uint8ClampedArray(d);
           const stride = w * 4;
           for (let y = 1; y < h - 1; y++) {
@@ -1501,7 +1537,7 @@
         }
 
         ctx.putImageData(imgData, 0, 0);
-        return c.toDataURL('image/jpeg', 0.9);
+        return c.toDataURL('image/jpeg', 0.94);
       }
 
       // ==================== SYNTHETIC SAMPLE DOCUMENT ====================
@@ -1591,7 +1627,7 @@
 
       // ==================== DOCUMENT MANAGEMENT ====================
       async function createPageObject(rawDataUrl, skipAutoCrop = false, preDetectedQuad = null) {
-        const resized = await resizeDataUrl(rawDataUrl, 1600, 0.9);
+        const resized = await resizeDataUrl(rawDataUrl, 2800, 0.95);
         let croppedUrl = null;
         let detectedQuad = null;
         if (!skipAutoCrop && state.prefs.autoCrop !== false) {
@@ -1918,9 +1954,24 @@
         }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: state.camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            video: {
+              facingMode: { ideal: state.camFacing },
+              width: { ideal: 4032 },
+              height: { ideal: 3024 },
+              focusMode: { ideal: 'continuous' }
+            },
             audio: false
           });
+          // Try enabling continuous autofocus / maximum supported photo resolution
+          try {
+            const track = stream.getVideoTracks()[0];
+            if (track && track.getCapabilities && track.applyConstraints) {
+              const caps = track.getCapabilities();
+              const adv = {};
+              if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+              if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] });
+            }
+          } catch (e) {}
           state.camStream = stream;
           const video = $('cameraVideo');
           video.srcObject = stream;
@@ -2077,11 +2128,26 @@
         state.camCapturing = true;
         triggerShutterFlash();
         try {
-          const c = document.createElement('canvas');
-          c.width = video.videoWidth;
-          c.height = video.videoHeight;
-          c.getContext('2d').drawImage(video, 0, 0);
-          const dataUrl = c.toDataURL('image/jpeg', 0.92);
+          let dataUrl = null;
+          // Prefer hardware full-resolution still capture (ImageCapture API) when supported by browser
+          try {
+            if (window.ImageCapture && state.camStream) {
+              const track = state.camStream.getVideoTracks()[0];
+              if (track) {
+                const ic = new window.ImageCapture(track);
+                const photoBlob = await ic.takePhoto();
+                dataUrl = await fileToDataURL(photoBlob);
+              }
+            }
+          } catch (e) { dataUrl = null; }
+
+          if (!dataUrl) {
+            const c = document.createElement('canvas');
+            c.width = video.videoWidth;
+            c.height = video.videoHeight;
+            c.getContext('2d').drawImage(video, 0, 0);
+            dataUrl = c.toDataURL('image/jpeg', 0.96);
+          }
           const liveQuad = state.camSmoothQuad ? state.camSmoothQuad.map((p) => ({ x: p.x, y: p.y })) : null;
 
           if (state.camMode === 'single') {
@@ -2453,7 +2519,7 @@
         try {
           const qualityVal = $('exportQualitySelect') ? $('exportQualitySelect').value : state.prefs.quality;
           const paperVal = $('exportPaperSelect') ? $('exportPaperSelect').value : 'a4';
-          const qMap = { '150': [1240, 0.72], '225': [1860, 0.85], '300': [2480, 0.92], 'max': [3200, 0.95] };
+          const qMap = { '150': [1600, 0.78], '225': [2200, 0.88], '300': [3000, 0.94], 'max': [4096, 0.96] };
           const [maxDim, jpegQ] = qMap[qualityVal] || [1860, 0.85];
 
           const pdfDoc = await window.PDFLib.PDFDocument.create();
@@ -3098,9 +3164,20 @@
         $('inputNativeCamera').addEventListener('change', async (e) => {
           const files = Array.from(e.target.files || []);
           if (!files.length) return;
-          closeCamera();
           const url = await fileToDataURL(files[0]);
-          await createDocumentFromImages([url], defaultDocName('Ảnh chụp'), true, false);
+          if (!$('cameraOverlay').classList.contains('hidden') && state.camMode === 'batch') {
+            showToast('Đang tách nền & căn thẳng ảnh 12MP...');
+            const page = await createPageObject(url, false, null);
+            state.camBatchPages.push(page);
+            $('camBatchCount').textContent = String(state.camBatchPages.length);
+            $('camLastThumb').src = page.processedUrl || page.originalUrl;
+            $('camLastThumb').classList.remove('hidden');
+            $('camDoneIcon').classList.add('hidden');
+            showToast(`Đã lưu trang ${state.camBatchPages.length} (Siêu nét) — Chụp tiếp hoặc nhấn Hoàn tất`, 'success');
+          } else {
+            closeCamera();
+            await createDocumentFromImages([url], defaultDocName('Ảnh chụp nét'), true, false);
+          }
         });
 
         $('inputImportPdf').addEventListener('change', async (e) => {
@@ -3177,6 +3254,10 @@
         });
         $('btnCamShutter').addEventListener('click', captureFromVideo);
         $('btnCamNative').addEventListener('click', () => {
+          $('inputNativeCamera').value = '';
+          $('inputNativeCamera').click();
+        });
+        $('btnCamNativeHD').addEventListener('click', () => {
           $('inputNativeCamera').value = '';
           $('inputNativeCamera').click();
         });
