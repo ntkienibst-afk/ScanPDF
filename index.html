@@ -433,28 +433,35 @@
 
     <!-- ==================== OVERLAY: CAMERA SCANNER ==================== -->
     <div id="cameraOverlay" class="hidden fixed inset-0 z-50 bg-black flex flex-col max-w-[768px] mx-auto">
-      <div class="flex items-center justify-between px-4 py-3 text-white bg-black/70 z-10">
-        <button id="btnCamClose" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20">
+      <div class="flex items-center justify-between gap-2 px-3 py-2.5 text-white bg-black/80 z-10">
+        <button id="btnCamClose" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20 shrink-0">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
-        <div class="flex items-center gap-1 bg-white/15 p-1 rounded-full text-xs font-semibold">
-          <button id="btnCamModeSingle" type="button" class="px-3 py-1 rounded-full bg-blue-600 text-white">Đơn</button>
-          <button id="btnCamModeBatch" type="button" class="px-3 py-1 rounded-full text-white/80">Hàng loạt</button>
+        <div class="flex items-center gap-1 bg-white/15 p-1 rounded-full text-[11px] font-semibold">
+          <button id="btnCamModeSingle" type="button" class="px-2.5 py-1 rounded-full text-white/80">Đơn</button>
+          <button id="btnCamModeBatch" type="button" class="px-2.5 py-1 rounded-full bg-blue-600 text-white">Hàng loạt</button>
         </div>
-        <button id="btnCamSwitch" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20" title="Đổi camera">
-          <i data-lucide="refresh-cw" class="w-5 h-5"></i>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnCamAutoSnap" type="button" class="px-2.5 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1" title="Tự động chụp khi giữ yên khung giấy">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Tự chụp</span>
+          </button>
+          <button id="btnCamSwitch" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20" title="Đổi camera">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+        </div>
       </div>
 
-      <div class="relative flex-1 overflow-hidden flex items-center justify-center bg-slate-950">
+      <div id="cameraStage" class="relative flex-1 overflow-hidden flex items-center justify-center bg-slate-950">
         <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-        <!-- A4 framing guide -->
-        <div class="pointer-events-none absolute inset-6 sm:inset-10 border-2 border-blue-400/70 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]">
-          <div class="absolute -top-0.5 -left-0.5 w-6 h-6 border-t-4 border-l-4 border-white rounded-tl-lg"></div>
-          <div class="absolute -top-0.5 -right-0.5 w-6 h-6 border-t-4 border-r-4 border-white rounded-tr-lg"></div>
-          <div class="absolute -bottom-0.5 -left-0.5 w-6 h-6 border-b-4 border-l-4 border-white rounded-bl-lg"></div>
-          <div class="absolute -bottom-0.5 -right-0.5 w-6 h-6 border-b-4 border-r-4 border-white rounded-br-lg"></div>
-          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/60 text-white text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap">Căn tài liệu vào khung</div>
+        <!-- Real-time Document Edge Detection Canvas -->
+        <canvas id="cameraOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full"></canvas>
+        <!-- Shutter Flash Effect -->
+        <div id="cameraFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
+        <!-- Live Detection Status Pill -->
+        <div id="camDetectPill" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/70 text-white text-[11px] font-semibold px-3 py-1.5 rounded-full whitespace-nowrap backdrop-blur border border-white/15 flex items-center gap-1.5">
+          <span id="camDetectDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="camDetectText">Đưa trang tài liệu vào khung hình</span>
         </div>
         <!-- Fallback when camera permission unavailable -->
         <div id="cameraFallback" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center text-white space-y-4">
@@ -492,9 +499,10 @@
         </button>
 
         <button id="btnCamDoneBatch" type="button" class="flex flex-col items-center gap-1 text-white">
-          <div class="relative w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center">
-            <i data-lucide="check" class="w-5 h-5"></i>
-            <span id="camBatchCount" class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center">0</span>
+          <div class="relative w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center overflow-visible">
+            <img id="camLastThumb" alt="" class="hidden w-11 h-11 rounded-xl object-cover border-2 border-emerald-400" />
+            <i id="camDoneIcon" data-lucide="check" class="w-5 h-5"></i>
+            <span id="camBatchCount" class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow">0</span>
           </div>
           <span class="text-[11px]">Hoàn tất</span>
         </button>
@@ -899,10 +907,16 @@
         activePageIndex: 0,
         comparingOriginal: false,
         activeEditorTab: 'edit',
-        // Camera state
+        // Camera state (mặc định quét liên tục + tự nhận diện vùng giấy)
         camStream: null,
         camFacing: 'environment',
-        camMode: 'single',
+        camMode: 'batch',
+        camAutoSnap: true,
+        camDetectTimer: null,
+        camSmoothQuad: null,
+        camStableSince: 0,
+        camLastSnapAt: 0,
+        camCapturing: false,
         camBatchPages: [],
         // Cropper state
         cropPageRef: null,
@@ -1073,9 +1087,10 @@
       }
 
       async function perspectiveWarp(img, normPts) {
-        const sw = img.naturalWidth;
-        const sh = img.naturalHeight;
-        const srcPts = normPts.map((p) => ({ x: p.x * sw, y: p.y * sh }));
+        const sw = img.naturalWidth || img.width;
+        const sh = img.naturalHeight || img.height;
+        const ordered = orderQuadPoints(normPts);
+        const srcPts = ordered.map((p) => ({ x: p.x * sw, y: p.y * sh }));
 
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
         const topW = dist(srcPts[0], srcPts[1]);
@@ -1085,6 +1100,16 @@
 
         let outW = Math.max(100, Math.round(Math.max(topW, botW)));
         let outH = Math.max(100, Math.round(Math.max(leftH, rightH)));
+
+        // Auto-snap to clean A4 proportion when paper setting is A4/auto and quad is close to A4
+        if (state.prefs.paper !== 'original') {
+          const ratio = outH / outW;
+          if (ratio >= 1.18 && ratio <= 1.68) {
+            outH = Math.round(outW * 1.4142);
+          } else if (ratio >= 0.58 && ratio <= 0.85) {
+            outW = Math.round(outH * 1.4142);
+          }
+        }
 
         const maxSide = 1500;
         if (outW > maxSide || outH > maxSide) {
@@ -1148,15 +1173,36 @@
         return dstCanvas.toDataURL('image/jpeg', 0.92);
       }
 
+      function orderQuadPoints(pts) {
+        // Guarantee strictly [TL, TR, BR, BL] ordering around centroid
+        const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+        const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+        const sorted = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+        // Find top-left (smallest x + y) and rotate array so index 0 is TL
+        let tlIdx = 0, minSum = Infinity;
+        sorted.forEach((p, i) => {
+          const s = p.x + p.y;
+          if (s < minSum) { minSum = s; tlIdx = i; }
+        });
+        return [
+          sorted[tlIdx % 4],
+          sorted[(tlIdx + 1) % 4],
+          sorted[(tlIdx + 2) % 4],
+          sorted[(tlIdx + 3) % 4]
+        ];
+      }
+
       // Robust document edge detection: Otsu + low-saturation paper score + morphological opening + largest central connected component + convex hull
-      function detectPaperCorners(img) {
-        const w = 200;
-        const h = Math.max(100, Math.round((img.naturalHeight / img.naturalWidth) * w));
+      function detectPaperCorners(source, returnMeta = false) {
+        const srcW = source.naturalWidth || source.videoWidth || source.width || 200;
+        const srcH = source.naturalHeight || source.videoHeight || source.height || 200;
+        const w = 180;
+        const h = Math.max(90, Math.round((srcH / srcW) * w));
         const c = document.createElement('canvas');
         c.width = w;
         c.height = h;
         const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
+        ctx.drawImage(source, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
         const n = w * h;
 
@@ -1282,14 +1328,15 @@
           }
         }
 
+        const fallbackQuad = [
+          { x: 0.04, y: 0.04 },
+          { x: 0.96, y: 0.04 },
+          { x: 0.96, y: 0.96 },
+          { x: 0.04, y: 0.96 }
+        ];
         const areaRatio = bestCompPixels.length / n;
-        if (areaRatio < 0.08 || areaRatio > 0.96) {
-          return [
-            { x: 0.03, y: 0.03 },
-            { x: 0.97, y: 0.03 },
-            { x: 0.97, y: 0.97 },
-            { x: 0.03, y: 0.97 }
-          ];
+        if (areaRatio < 0.10 || areaRatio > 0.94) {
+          return returnMeta ? { found: false, points: fallbackQuad } : fallbackQuad;
         }
 
         // 6. Convex hull (Andrew's monotone chain) on ONLY the largest paper component
@@ -1310,15 +1357,10 @@
         upper.pop();
         const hull = lower.concat(upper);
         if (hull.length < 4) {
-          return [
-            { x: 0.03, y: 0.03 },
-            { x: 0.97, y: 0.03 },
-            { x: 0.97, y: 0.97 },
-            { x: 0.03, y: 0.97 }
-          ];
+          return returnMeta ? { found: false, points: fallbackQuad } : fallbackQuad;
         }
 
-        // 7. Find 4 corners on hull + slight 1% inward trim to exclude dark background border slivers
+        // 7. Find 4 corners on hull, strictly order [TL, TR, BR, BL], + slight 1.2% inward trim to exclude dark background border slivers
         let tl = hull[0], tr = hull[0], br = hull[0], bl = hull[0];
         let minS1 = Infinity, minS2 = Infinity, maxS3 = -Infinity, maxS4 = -Infinity;
         for (const p of hull) {
@@ -1332,8 +1374,10 @@
           if (s4 > maxS4) { maxS4 = s4; bl = p; }
         }
 
-        const rawQuad = [tl, tr, br, bl].map((p) => ({ x: p.x / w, y: p.y / h }));
-        return insetQuadPoints(rawQuad, 0.012);
+        const ordered = orderQuadPoints([tl, tr, br, bl].map((p) => ({ x: p.x / w, y: p.y / h })));
+        const trimmed = insetQuadPoints(ordered, 0.012);
+        const valid = isMeaningfulPaperCrop(trimmed);
+        return returnMeta ? { found: valid, points: trimmed } : trimmed;
       }
 
       function insetQuadPoints(pts, amount = 0.02) {
@@ -1546,15 +1590,17 @@
       }
 
       // ==================== DOCUMENT MANAGEMENT ====================
-      async function createPageObject(rawDataUrl, skipAutoCrop = false) {
+      async function createPageObject(rawDataUrl, skipAutoCrop = false, preDetectedQuad = null) {
         const resized = await resizeDataUrl(rawDataUrl, 1600, 0.9);
         let croppedUrl = null;
+        let detectedQuad = null;
         if (!skipAutoCrop && state.prefs.autoCrop !== false) {
           try {
             const img = await loadImage(resized);
-            const detected = detectPaperCorners(img);
-            if (isMeaningfulPaperCrop(detected)) {
-              croppedUrl = await perspectiveWarp(img, detected);
+            const quad = preDetectedQuad || detectPaperCorners(img);
+            if (isMeaningfulPaperCrop(quad)) {
+              detectedQuad = quad;
+              croppedUrl = await perspectiveWarp(img, quad);
             }
           } catch (e) {}
         }
@@ -1562,6 +1608,7 @@
           id: uid('pg'),
           originalUrl: resized,
           croppedUrl,
+          detectedQuad,
           processedUrl: croppedUrl || resized,
           filter: state.prefs.filter || 'magic',
           intensity: 'medium',
@@ -1836,10 +1883,27 @@
         refreshIcons();
       }
 
-      // ==================== CAMERA SCANNER ====================
+      // ==================== CAMERA SCANNER (LIVE EDGE DETECT + CONTINUOUS + AUTO-STRAIGHTEN) ====================
+      function syncCamModeUI() {
+        const isBatch = state.camMode === 'batch';
+        $('btnCamModeBatch').className = isBatch ? 'px-2.5 py-1 rounded-full bg-blue-600 text-white' : 'px-2.5 py-1 rounded-full text-white/80';
+        $('btnCamModeSingle').className = !isBatch ? 'px-2.5 py-1 rounded-full bg-blue-600 text-white' : 'px-2.5 py-1 rounded-full text-white/80';
+        $('btnCamAutoSnap').className = state.camAutoSnap
+          ? 'px-2.5 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1'
+          : 'px-2.5 py-1.5 rounded-full bg-white/15 text-white/80 text-[11px] font-semibold flex items-center gap-1';
+      }
+
       async function openCamera() {
+        state.camMode = 'batch'; // Mặc định chế độ quét liên tục
         state.camBatchPages = [];
+        state.camSmoothQuad = null;
+        state.camStableSince = 0;
+        state.camLastSnapAt = 0;
+        state.camCapturing = false;
         $('camBatchCount').textContent = '0';
+        $('camLastThumb').classList.add('hidden');
+        $('camDoneIcon').classList.remove('hidden');
+        syncCamModeUI();
         $('cameraOverlay').classList.remove('hidden');
         $('cameraFallback').classList.add('hidden');
         await startCameraStream();
@@ -1861,12 +1925,17 @@
           const video = $('cameraVideo');
           video.srcObject = stream;
           await video.play();
+          startLiveEdgeDetectionLoop();
         } catch (err) {
           $('cameraFallback').classList.remove('hidden');
         }
       }
 
       function stopCameraStream() {
+        if (state.camDetectTimer) {
+          clearInterval(state.camDetectTimer);
+          state.camDetectTimer = null;
+        }
         if (state.camStream) {
           state.camStream.getTracks().forEach((t) => t.stop());
           state.camStream = null;
@@ -1878,25 +1947,171 @@
         $('cameraOverlay').classList.add('hidden');
       }
 
+      function startLiveEdgeDetectionLoop() {
+        if (state.camDetectTimer) clearInterval(state.camDetectTimer);
+        state.camDetectTimer = setInterval(() => {
+          const video = $('cameraVideo');
+          const overlay = $('cameraOverlayCanvas');
+          if (!video || !overlay || !video.videoWidth || !video.videoHeight) return;
+
+          const cw = overlay.clientWidth || 360;
+          const ch = overlay.clientHeight || 540;
+          if (overlay.width !== cw || overlay.height !== ch) {
+            overlay.width = cw;
+            overlay.height = ch;
+          }
+          const ctx = overlay.getContext('2d');
+          ctx.clearRect(0, 0, cw, ch);
+
+          const res = detectPaperCorners(video, true);
+          const now = Date.now();
+
+          if (res.found) {
+            // Temporal EMA smoothing so live blue frame does not jitter
+            if (!state.camSmoothQuad) {
+              state.camSmoothQuad = res.points.map((p) => ({ x: p.x, y: p.y }));
+              state.camStableSince = now;
+            } else {
+              let maxDelta = 0;
+              for (let i = 0; i < 4; i++) {
+                const dx = res.points[i].x - state.camSmoothQuad[i].x;
+                const dy = res.points[i].y - state.camSmoothQuad[i].y;
+                maxDelta = Math.max(maxDelta, Math.hypot(dx, dy));
+                state.camSmoothQuad[i].x += dx * 0.35;
+                state.camSmoothQuad[i].y += dy * 0.35;
+              }
+              if (maxDelta > 0.045) {
+                state.camStableSince = now;
+              }
+            }
+
+            // Map normalized video coords -> object-cover overlay coords
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const scale = Math.max(cw / vw, ch / vh);
+            const dispW = vw * scale;
+            const dispH = vh * scale;
+            const offX = (cw - dispW) / 2;
+            const offY = (ch - dispH) / 2;
+
+            const screenPts = state.camSmoothQuad.map((p) => ({
+              x: offX + p.x * dispW,
+              y: offY + p.y * dispH
+            }));
+
+            // Draw translucent blue polygon + crisp edges + corner handles
+            ctx.save();
+            ctx.fillStyle = 'rgba(37, 99, 235, 0.22)';
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(screenPts[0].x, screenPts[0].y);
+            ctx.lineTo(screenPts[1].x, screenPts[1].y);
+            ctx.lineTo(screenPts[2].x, screenPts[2].y);
+            ctx.lineTo(screenPts[3].x, screenPts[3].y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            screenPts.forEach((p) => {
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fill();
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = '#2563EB';
+              ctx.stroke();
+            });
+            ctx.restore();
+
+            const steadyMs = now - state.camStableSince;
+            const cooldownOk = now - state.camLastSnapAt > 2400;
+            $('camDetectDot').className = 'w-2 h-2 rounded-full bg-emerald-400';
+
+            if (state.camAutoSnap && cooldownOk && !state.camCapturing) {
+              const remain = Math.max(0, Math.ceil((1100 - steadyMs) / 1000));
+              $('camDetectText').textContent = steadyMs >= 1100
+                ? 'Đang tự chụp & căn thẳng...'
+                : `Giữ yên — Tự chụp sau ${remain}s...`;
+              if (steadyMs >= 1100) {
+                state.camLastSnapAt = now;
+                state.camStableSince = now + 2400;
+                captureFromVideo();
+              }
+            } else {
+              $('camDetectText').textContent = 'Đã nhận diện trang giấy — Sẵn sàng chụp';
+            }
+          } else {
+            state.camSmoothQuad = null;
+            state.camStableSince = now;
+            $('camDetectDot').className = 'w-2 h-2 rounded-full bg-amber-400';
+            $('camDetectText').textContent = 'Đưa trang tài liệu vào khung hình';
+            // Subtle fallback guide corners
+            const padX = cw * 0.1, padY = ch * 0.1;
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            ctx.strokeRect(padX, padY, cw - padX * 2, ch - padY * 2);
+            ctx.setLineDash([]);
+          }
+        }, 140);
+      }
+
+      function triggerShutterFlash() {
+        const fl = $('cameraFlash');
+        fl.classList.remove('opacity-0');
+        fl.classList.add('opacity-80');
+        setTimeout(() => {
+          fl.classList.remove('opacity-80');
+          fl.classList.add('opacity-0');
+        }, 140);
+      }
+
       async function captureFromVideo() {
+        if (state.camCapturing) return;
         const video = $('cameraVideo');
         if (!video.videoWidth) {
           $('inputNativeCamera').click();
           return;
         }
-        const c = document.createElement('canvas');
-        c.width = video.videoWidth;
-        c.height = video.videoHeight;
-        c.getContext('2d').drawImage(video, 0, 0);
-        const dataUrl = c.toDataURL('image/jpeg', 0.92);
+        state.camCapturing = true;
+        triggerShutterFlash();
+        try {
+          const c = document.createElement('canvas');
+          c.width = video.videoWidth;
+          c.height = video.videoHeight;
+          c.getContext('2d').drawImage(video, 0, 0);
+          const dataUrl = c.toDataURL('image/jpeg', 0.92);
+          const liveQuad = state.camSmoothQuad ? state.camSmoothQuad.map((p) => ({ x: p.x, y: p.y })) : null;
 
-        if (state.camMode === 'single') {
-          closeCamera();
-          await createDocumentFromImages([dataUrl]);
-        } else {
-          state.camBatchPages.push(dataUrl);
-          $('camBatchCount').textContent = String(state.camBatchPages.length);
-          showToast(`Đã chụp trang ${state.camBatchPages.length}`, 'success');
+          if (state.camMode === 'single') {
+            closeCamera();
+            const page = await createPageObject(dataUrl, false, liveQuad);
+            const doc = {
+              id: uid('doc'),
+              title: defaultDocName(),
+              folderId: state.selectedFolderId === 'default' ? 'default' : state.selectedFolderId,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              pages: [page]
+            };
+            state.docs.unshift(doc);
+            await saveStateToDB();
+            renderAllViews();
+            showToast('Đã tự nhận diện & căn thẳng trang giấy', 'success');
+            openEditor(doc.id, 0, 'edit');
+          } else {
+            // Continuous mode: immediately auto-crop, straighten & enhance in background while keeping camera live!
+            const page = await createPageObject(dataUrl, false, liveQuad);
+            state.camBatchPages.push(page);
+            $('camBatchCount').textContent = String(state.camBatchPages.length);
+            $('camLastThumb').src = page.processedUrl || page.originalUrl;
+            $('camLastThumb').classList.remove('hidden');
+            $('camDoneIcon').classList.add('hidden');
+            showToast(`Đã quét & căn thẳng trang ${state.camBatchPages.length}`, 'success');
+          }
+        } finally {
+          state.camCapturing = false;
         }
       }
 
@@ -2028,7 +2243,7 @@
         state.cropPageRef = page;
         const img = await loadImage(page.originalUrl);
         state.cropImg = img;
-        state.cropPoints = detectPaperCorners(img);
+        state.cropPoints = page.detectedQuad ? page.detectedQuad.map((p) => ({ x: p.x, y: p.y })) : detectPaperCorners(img);
         $('cropOverlay').classList.remove('hidden');
         setTimeout(() => {
           resizeCropCanvas();
@@ -2944,13 +3159,17 @@
         $('btnCamClose').addEventListener('click', closeCamera);
         $('btnCamModeSingle').addEventListener('click', () => {
           state.camMode = 'single';
-          $('btnCamModeSingle').className = 'px-3 py-1 rounded-full bg-blue-600 text-white';
-          $('btnCamModeBatch').className = 'px-3 py-1 rounded-full text-white/80';
+          syncCamModeUI();
         });
         $('btnCamModeBatch').addEventListener('click', () => {
           state.camMode = 'batch';
-          $('btnCamModeBatch').className = 'px-3 py-1 rounded-full bg-blue-600 text-white';
-          $('btnCamModeSingle').className = 'px-3 py-1 rounded-full text-white/80';
+          syncCamModeUI();
+        });
+        $('btnCamAutoSnap').addEventListener('click', () => {
+          state.camAutoSnap = !state.camAutoSnap;
+          state.camStableSince = Date.now();
+          syncCamModeUI();
+          showToast(state.camAutoSnap ? 'Đã bật tự chụp khi giữ yên trang giấy' : 'Đã tắt tự chụp — Nhấn nút tròn để chụp');
         });
         $('btnCamSwitch').addEventListener('click', async () => {
           state.camFacing = state.camFacing === 'environment' ? 'user' : 'environment';
@@ -2974,9 +3193,21 @@
             closeCamera();
             return;
           }
-          const batch = [...state.camBatchPages];
+          const pages = [...state.camBatchPages];
           closeCamera();
-          await createDocumentFromImages(batch, defaultDocName('Quét hàng loạt'));
+          const doc = {
+            id: uid('doc'),
+            title: defaultDocName('Quét liên tục'),
+            folderId: state.selectedFolderId === 'default' ? 'default' : state.selectedFolderId,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            pages
+          };
+          state.docs.unshift(doc);
+          await saveStateToDB();
+          renderAllViews();
+          showToast(`Đã lưu ${pages.length} trang đã căn thẳng`, 'success');
+          openEditor(doc.id, 0, 'edit');
         });
 
         // Editor controls
@@ -3160,7 +3391,8 @@
           const page = state.cropPageRef;
           if (!doc || !page || !state.cropImg) return;
           showToast('Đang căn phẳng 4 góc...');
-          page.croppedUrl = await perspectiveWarp(state.cropImg, state.cropPoints);
+          page.detectedQuad = orderQuadPoints(state.cropPoints);
+          page.croppedUrl = await perspectiveWarp(state.cropImg, page.detectedQuad);
           page.processedUrl = await renderProcessedPage(page);
           doc.updatedAt = Date.now();
           await saveStateToDB();
